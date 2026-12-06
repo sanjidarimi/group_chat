@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum ROLE {
+  ADMIN
+  USER
+}
+model Account {
+  id                 String   @id @default(auto()) @map("_id") @db.ObjectId
+  email              String   @unique
+  password           String?
+  role               ROLE     @default(USER)
+  isDeleted          Boolean  @default(false)
+  isAccountVerified  Boolean  @default(false)
+  tokenVersion       Int      @default(0)
+  lastOtp            String?
+  lastOtpSendingTime DateTime?
+  otpAttempts        Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  profile        Profile?
+  refreshTokens  RefreshToken[]
+}
+
+model RefreshToken {
+  tokenHash    String   @id @map("_id")
+  accountId    String   @db.ObjectId
+  familyId     String
+  tokenVersion Int
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime @default(now())
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  @@index([accountId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+// model RateLimit {
+//   key     String   @id @map("_id")
+//   hits    Int
+//   resetAt DateTime
+
+model RateLimit {
+  key     String @id @map("_id")
+  hits    Int
+  resetAt DateTime
+  @@index([resetAt])
+}
+
+
+model Profile {
+  id        String @id @default(auto()) @map("_id") @db.ObjectId
+  accountId String @unique @db.ObjectId
+
+  fullName     String
+  profilePhoto String?
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+enum GroupRole {
+  ADMIN
+  MEMBER
+}
+
+enum MessageType {
+  TEXT
+  SYSTEM
+}
+
+model User {
+  id          String        @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  email       String        @unique
+  password    String
+  lastSeen    DateTime?
+  createdAt   DateTime      @default(now())
+  role        ROLE          @default(USER)
+  groups      Group[]       @relation("GroupCreator")
+  memberships GroupMember[] @relation("GroupMemberUser")
+  messages    Message[]     @relation("MessageSender")
+}
+
+model Group {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  name       String
+  inviteCode String   @unique
+  createdBy  String   @db.ObjectId
+  createdAt  DateTime @default(now())
+
+  creator  User          @relation("GroupCreator", fields: [createdBy], references: [id])
+  members  GroupMember[] @relation("GroupMembership")
+  messages Message[]     @relation("GroupMessages")
+}
+
+model GroupMember {
+  id       String    @id @default(auto()) @map("_id") @db.ObjectId
+  groupId  String    @db.ObjectId
+  userId   String    @db.ObjectId
+  role     GroupRole @default(MEMBER)
+  joinedAt DateTime  @default(now())
+
+  group Group @relation("GroupMembership", fields: [groupId], references: [id])
+  user  User  @relation("GroupMemberUser", fields: [userId], references: [id])
+
+  @@unique([groupId, userId])
+}
+
+model Message {
+  id        String      @id @default(auto()) @map("_id") @db.ObjectId
+  groupId   String      @db.ObjectId
+  senderId  String      @db.ObjectId
+  content   String
+  type      MessageType @default(TEXT)
+  createdAt DateTime    @default(now())
+
+  group  Group @relation("GroupMessages", fields: [groupId], references: [id])
+  sender User  @relation("MessageSender", fields: [senderId], references: [id])
+}
